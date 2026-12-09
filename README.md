@@ -15,8 +15,8 @@ A real-time flight tracking web app. Live aircraft positions worldwide on an int
 ## Tech Stack
 
 **Frontend**
-- Next.js (App Router, TypeScript)
-- Tailwind CSS
+- React JS
+- CSS
 - React Leaflet / Leaflet.js for the map
 - Axios
 
