@@ -1,5 +1,8 @@
+
 "use client";
+
 import { useEffect, useState } from "react";
+
 import {
   MapContainer,
   TileLayer,
@@ -8,119 +11,269 @@ import {
   Polyline,
   useMap,
 } from "react-leaflet";
+
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import axios from "axios";
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001").replace(/\/$/, "");
+import AircraftDetails from "./AircraftDetails";
 
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001"
+).replace(/\/$/, "");
+
+// Flight data structure
 interface Flight {
   icao: string;
   callsign: string;
   country: string;
   longitude: number;
   latitude: number;
-  altitude: number;
-  velocity: number;
-  heading: number;
+  altitude: number | null;
+  velocity: number | null;
+  heading: number | null;
 }
 
+// Historical flight data
+interface TrackData {
+  icao: string;
+  path: [number, number][];
+}
+
+// Automatically move map to selected aircraft
 function FlyTo({ selected }: { selected: Flight | null }) {
   const map = useMap();
+
   useEffect(() => {
     if (selected) {
-      map.flyTo([selected.latitude, selected.longitude], 7, { duration: 1.2 });
+      map.flyTo(
+        [selected.latitude, selected.longitude],
+        7,
+        { duration: 1.2 }
+      );
     }
   }, [selected, map]);
+
   return null;
 }
 
-export default function Map({ selected }: { selected: Flight | null }) {
+export default function Map({
+  selected,
+}: {
+  selected: Flight | null;
+}) {
+  // All available aircraft
   const [flights, setFlights] = useState<Flight[]>([]);
-  const [track, setTrack] = useState<[number, number][]>([]);
 
+  // Historical flight positions
+  const [trackData, setTrackData] = useState<TrackData | null>(null);
+
+  // Aircraft clicked directly on the map
+  const [clickedFlight, setClickedFlight] =
+    useState<Flight | null>(null);
+
+  // Currently active aircraft
+  const activeFlight = clickedFlight ?? selected;
+
+  // Get the correct flight path
+  const track =
+    activeFlight && trackData?.icao === activeFlight.icao
+      ? trackData.path
+      : [];
+
+  // Fetch live aircraft data
   useEffect(() => {
-    const fetchFlights = () => {
-      axios
-        .get(`${API_BASE_URL}/api/flights/live`, { timeout: 20000 })
-        .then((res) => setFlights(Array.isArray(res.data) ? res.data : []))
-        .catch((err) => console.error(err));
+    const fetchFlights = async () => {
+      try {
+        const res = await axios.get(
+          `${API_BASE_URL}/api/flights/live`,
+          { timeout: 20000 }
+        );
+
+        setFlights(
+          Array.isArray(res.data) ? res.data : []
+        );
+      } catch (err) {
+        console.error("Flight fetching error:", err);
+      }
     };
 
     fetchFlights();
+
     const interval = setInterval(fetchFlights, 15000);
+
     return () => clearInterval(interval);
   }, []);
 
+  // Fetch selected aircraft history
   useEffect(() => {
-    if (!selected?.icao) return;
+    if (!activeFlight?.icao) return;
 
-    axios
-      .get(
-        `${API_BASE_URL}/api/flights/track/${selected.icao}`,
-        { timeout: 15000 },
-      )
-      .then((res) => setTrack(res.data.path || []))
-      .catch(() => setTrack([]));
+    let cancelled = false;
 
-    return () => setTrack([]);
-  }, [selected]);
+    const fetchTrack = async () => {
+      try {
+        const res = await axios.get(
+          `${API_BASE_URL}/api/flights/track/${activeFlight.icao}`,
+          { timeout: 15000 }
+        );
 
-  const getIcon = (heading: number, highlighted: boolean) =>
+        if (!cancelled) {
+          setTrackData({
+            icao: activeFlight.icao,
+            path: res.data.path || [],
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setTrackData({
+            icao: activeFlight.icao,
+            path: [],
+          });
+        }
+      }
+    };
+
+    fetchTrack();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFlight?.icao]);
+
+  // Generate aircraft marker icons
+  const getIcon = (
+    heading: number,
+    highlighted: boolean
+  ) =>
     L.divIcon({
       className: "",
-      html: `<div style="font-size:${highlighted ? 26 : 16}px;transform:rotate(${heading}deg);line-height:1;${highlighted ? "filter:drop-shadow(0 0 6px #60a5fa)" : ""}">✈</div>`,
-      iconSize: [highlighted ? 32 : 20, highlighted ? 32 : 20],
-      iconAnchor: [highlighted ? 16 : 10, highlighted ? 16 : 10],
+      html: `
+        <div style="
+          font-size: ${highlighted ? 26 : 16}px;
+          transform: rotate(${heading || 0}deg);
+          line-height: 1;
+          ${
+            highlighted
+              ? "filter: drop-shadow(0 0 6px #60a5fa);"
+              : ""
+          }
+        ">
+          ✈
+        </div>
+      `,
+      iconSize: [
+        highlighted ? 32 : 20,
+        highlighted ? 32 : 20,
+      ],
+      iconAnchor: [
+        highlighted ? 16 : 10,
+        highlighted ? 16 : 10,
+      ],
     });
 
   return (
     <div className="absolute inset-0">
-      <MapContainer
-        center={[20, 78]}
-        zoom={3}
-        style={{ height: "100%", width: "100%" }}
-        zoomControl={false}
-      >
-        <TileLayer
-          className="flightwatch-dark-tiles"
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution="© OpenStreetMap contributors"
-        />
-        <FlyTo selected={selected} />
 
-        {track.length > 1 && (
-          <Polyline
-            positions={track}
-            pathOptions={{ color: "#60a5fa", weight: 2, opacity: 0.7 }}
+      <div className="relative h-full w-full">
+
+        <MapContainer
+          center={[20, 78]}
+          zoom={3}
+          style={{
+            height: "100%",
+            width: "100%",
+          }}
+          zoomControl={false}
+        >
+
+          {/* Map tiles */}
+          <TileLayer
+            className="flightwatch-dark-tiles"
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution="© OpenStreetMap contributors"
+          />
+
+          {/* Automatically focus selected aircraft */}
+          <FlyTo selected={activeFlight} />
+
+          {/* Display historical flight path */}
+          {track.length > 1 && (
+            <Polyline
+              positions={track}
+              pathOptions={{
+                color: "#60a5fa",
+                weight: 2,
+                opacity: 0.7,
+              }}
+            />
+          )}
+
+          {/* Display aircraft markers */}
+          {flights.map((f) => (
+            <Marker
+              key={f.icao}
+              position={[f.latitude, f.longitude]}
+              icon={getIcon(
+                f.heading || 0,
+                activeFlight?.icao === f.icao
+              )}
+              eventHandlers={{
+                click: () => {
+                  setClickedFlight(f);
+                },
+              }}
+            >
+
+              <Popup>
+                <div className="text-xs font-mono">
+
+                  <p className="font-bold text-sm mb-1">
+                    {f.callsign?.trim() || "Unknown"}
+                  </p>
+
+                  <p>ICAO: {f.icao}</p>
+
+                  <p>Country: {f.country}</p>
+
+                  <p>
+                    Altitude:{" "}
+                    {f.altitude != null
+                      ? `${Math.round(f.altitude)}m`
+                      : "—"}
+                  </p>
+
+                  <p>
+                    Speed:{" "}
+                    {f.velocity != null
+                      ? `${Math.round(f.velocity * 3.6)} km/h`
+                      : "—"}
+                  </p>
+
+                  <p>
+                    Heading:{" "}
+                    {f.heading != null
+                      ? `${Math.round(f.heading)}°`
+                      : "—"}
+                  </p>
+
+                </div>
+              </Popup>
+
+            </Marker>
+          ))}
+
+        </MapContainer>
+
+        {/* Aircraft details panel */}
+        {clickedFlight && (
+          <AircraftDetails
+            aircraft={clickedFlight}
+            onClose={() => setClickedFlight(null)}
           />
         )}
 
-        {flights.map((f) => (
-          <Marker
-            key={f.icao}
-            position={[f.latitude, f.longitude]}
-            icon={getIcon(f.heading || 0, selected?.icao === f.icao)}
-          >
-            <Popup>
-              <div className="text-xs font-mono">
-                <p className="font-bold text-sm mb-1">
-                  {f.callsign || "Unknown"}
-                </p>
-                <p>Country: {f.country}</p>
-                <p>
-                  Altitude: {f.altitude ? `${Math.round(f.altitude)}m` : "—"}
-                </p>
-                <p>
-                  Speed:{" "}
-                  {f.velocity ? `${Math.round(f.velocity * 3.6)} km/h` : "—"}
-                </p>
-                <p>Heading: {f.heading ? `${Math.round(f.heading)}°` : "—"}</p>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-      </MapContainer>
+      </div>
     </div>
   );
 }

@@ -1,60 +1,95 @@
 
-import React from "react";
+"use client";
+
 import "./AircraftDetails.css";
 
-function AircraftDetails({ aircraft, onClose }) {
+export default function AircraftDetails({ aircraft, onClose }) {
   if (!aircraft) return null;
 
   const details = [
-    ["Callsign", aircraft.callsign?.trim() || "Unknown"],
-    ["ICAO24", aircraft.icao24 || "Unknown"],
-    ["Origin Country", aircraft.origin_country || "Unknown"],
-    ["Latitude", aircraft.latitude ?? "N/A"],
-    ["Longitude", aircraft.longitude ?? "N/A"],
-    ["Altitude", aircraft.baro_altitude != null
-      ? `${Math.round(aircraft.baro_altitude)} m`
-      : "N/A"],
-    ["Velocity", aircraft.velocity != null
-      ? `${Math.round(aircraft.velocity * 3.6)} km/h`
-      : "N/A"],
-    ["Heading", aircraft.true_track != null
-      ? `${Math.round(aircraft.true_track)}°`
-      : "N/A"],
-    ["Vertical Rate", aircraft.vertical_rate != null
-      ? `${aircraft.vertical_rate.toFixed(2)} m/s`
-      : "N/A"],
-    ["On Ground", aircraft.on_ground ? "Yes" : "No"]
+    {
+      label: "ICAO IDENTIFIER",
+      value: aircraft.icao || "Unknown",
+    },
+    {
+      label: "CALLSIGN",
+      value: aircraft.callsign?.trim() || "Unknown",
+    },
+    {
+      label: "COUNTRY",
+      value: aircraft.country || "Unknown",
+    },
+    {
+      label: "ALTITUDE",
+      value: aircraft.altitude != null
+        ? `${Math.round(aircraft.altitude)} m`
+        : "N/A",
+    },
+    {
+      label: "VELOCITY",
+      value: aircraft.velocity != null
+        ? `${Math.round(aircraft.velocity * 3.6)} km/h`
+        : "N/A",
+    },
+    {
+      label: "HEADING",
+      value: aircraft.heading != null
+        ? `${Math.round(aircraft.heading)}°`
+        : "N/A",
+    },
+    {
+      label: "LATITUDE",
+      value: aircraft.latitude?.toFixed(5) ?? "N/A",
+    },
+    {
+      label: "LONGITUDE",
+      value: aircraft.longitude?.toFixed(5) ?? "N/A",
+    },
   ];
 
   return (
     <div className="aircraft-details">
+
       <div className="details-header">
         <div>
-          <h2>Aircraft Details</h2>
-          <p>{aircraft.callsign?.trim() || aircraft.icao24}</p>
+          <span className="details-subtitle">
+            FLIGHTWATCH / AIRCRAFT
+          </span>
+
+          <h2>
+            {aircraft.callsign?.trim() || aircraft.icao}
+          </h2>
         </div>
 
-        <button onClick={onClose} className="close-btn">
+        <button
+          className="close-btn"
+          onClick={onClose}
+          aria-label="Close aircraft details"
+        >
           ✕
         </button>
       </div>
 
       <div className="aircraft-status">
-        <span className={aircraft.on_ground ? "ground" : "airborne"}>
-          {aircraft.on_ground ? "On Ground" : "Airborne"}
+        <span className="airborne">
+          <span className="status-dot"></span>
+          LIVE TRACKED
         </span>
       </div>
 
       <div className="details-grid">
-        {details.map(([label, value]) => (
-          <div className="detail-item" key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
+        {details.map((item) => (
+          <div className="detail-item" key={item.label}>
+            <span>{item.label}</span>
+            <strong>{item.value}</strong>
           </div>
         ))}
       </div>
+
+      <div className="details-footer">
+        Aircraft information provided by OpenSky Network
+      </div>
+
     </div>
   );
 }
-
-export default AircraftDetails;
