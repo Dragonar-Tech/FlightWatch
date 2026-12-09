@@ -1,6 +1,18 @@
 "use client";
 import { useState } from "react";
-import FlightMap from "@/components/FlightMap";
+import dynamic from "next/dynamic";
+
+const FlightMap = dynamic(
+  () => import("@/components/FlightMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-slate-950 text-white">
+        Loading FlightWatch map...
+      </div>
+    ),
+  }
+);
 import FlightTable from "@/components/FlightTable";
 
 interface Flight {
